@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+use Fisharebest\Webtrees\Contracts\UserInterface;
+use Fisharebest\Webtrees\Http\RequestHandlers\ControlPanel;
+use Fisharebest\Webtrees\Http\RequestHandlers\ModulesAllPage;
+use Fisharebest\Webtrees\Http\RequestHandlers\UserEditPage;
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Registry;
+use Fisharebest\Webtrees\Tree;
+use Fisharebest\Webtrees\View;
+use Illuminate\Support\Collection;
+use RestrictPathsModule\RestrictPathsModule;
+
+/**
+ * @var bool   $active
+ * @var list<string> $excluded
+ * @var int    $last_check
+ * @var int    $levels
+ * @var int    $max_levels
+ * @var int    $max_months
+ * @var int    $months
+ * @var list<array{user:UserInterface,tree:Tree,role:string,last_active:int,path_length:int,status:string}> $rows
+ * @var string $title
+ * @var Collection<int,Tree> $trees
+ */
+
+$roles = [
+    UserInterface::ROLE_MEMBER    => I18N::translate('Member'),
+    UserInterface::ROLE_EDITOR    => I18N::translate('Editor'),
+    UserInterface::ROLE_MODERATOR => I18N::translate('Moderator'),
+];
+
+$statuses = [
+    RestrictPathsModule::STATUS_ACTIVE     => I18N::translate('Active'),
+    RestrictPathsModule::STATUS_RESTRICT   => I18N::translate('Inactive: will be restricted to %s', I18N::number($levels)),
+    RestrictPathsModule::STATUS_RESTRICTED => I18N::translate('Inactive: already restricted'),
+    RestrictPathsModule::STATUS_EXCEPTION  => I18N::translate('Inactive: you relaxed the restriction, so it is left alone'),
+    RestrictPathsModule::STATUS_NOT_LINKED => I18N::translate('Cannot be restricted: not linked to an individual in this tree'),
+    RestrictPathsModule::STATUS_EXCLUDED   => I18N::translate('This family tree is not checked'),
+];
+
+$classes = [
+    RestrictPathsModule::STATUS_RESTRICT   => 'table-warning',
+    RestrictPathsModule::STATUS_NOT_LINKED => 'table-danger',
+];
+
+?>
+
+<?= view('components/breadcrumbs', ['links' => [route(ControlPanel::class) => I18N::translate('Control panel'), route(ModulesAllPage::class) => I18N::translate('Modules'), $title]]) ?>
+
+<h1><?= $title ?></h1>
+
+<p>
+    <?= I18N::translate('If a member, editor or moderator has not signed in for this number of months, their “Restrict to immediate family” setting is changed to this number of relationship steps. It stays there until you change it in the user administration.') ?>
+    <?= I18N::translate('Managers and administrators are never changed. A stricter setting is never relaxed.') ?>
+</p>
+
+<form method="post">
+    <div class="row mb-3">
+        <div class="col-sm-9 offset-sm-3">
+            <?= view('components/checkbox', ['name' => 'active', 'label' => I18N::translate('Restrict inactive users automatically'), 'checked' => $active]) ?>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <label class="col-sm-3 col-form-label" for="months"><?= I18N::translate('Months without signing in') ?></label>
+        <div class="col-sm-3">
+            <input class="form-control" type="number" id="months" name="months" min="1" max="<?= $max_months ?>" required value="<?= $months ?>">
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <label class="col-sm-3 col-form-label" for="levels"><?= I18N::translate('Relationship steps') ?></label>
+        <div class="col-sm-3">
+            <input class="form-control" type="number" id="levels" name="levels" min="1" max="<?= $max_levels ?>" required value="<?= $levels ?>">
+        </div>
+    </div>
+
+    <fieldset class="row mb-3">
+        <legend class="col-sm-3 col-form-label"><?= I18N::translate('Family trees') ?></legend>
+        <div class="col-sm-9">
+            <input type="hidden" name="has_trees" value="1">
+            <?php foreach ($trees as $tree) : ?>
+                <?= view('components/checkbox', ['name' => 'trees[]', 'id' => 'tree-' . $tree->id(), 'value' => (string) $tree->id(), 'label' => e($tree->title()), 'checked' => !in_array((string) $tree->id(), $excluded, true)]) ?>
+            <?php endforeach ?>
+        </div>
+    </fieldset>
+
+    <div class="row mb-3">
+        <div class="col-sm-9 offset-sm-3">
+            <button type="submit" class="btn btn-primary">
+                <?= view('icons/save') ?>
+                <?= I18N::translate('save') ?>
+            </button>
+        </div>
+    </div>
+
+    <?= csrf_field() ?>
+</form>
+
+<?php if ($trees->every(static fn (Tree $tree): bool => in_array((string) $tree->id(), $excluded, true))) : ?>
+    <p class="alert alert-warning">
+        <?= I18N::translate('No family trees are ticked, so no users are checked. Tick the family trees that you want to check, then save.') ?>
+    </p>
+<?php endif ?>
+
+<?php if ($active) : ?>
+    <p>
+        <?= I18N::translate('Last check') ?>:
+        <?= view('components/datetime', ['timestamp' => Registry::timestampFactory()->make($last_check)]) ?>
+    </p>
+<?php else : ?>
+    <p class="alert alert-info">
+        <?= I18N::translate('Automatic checking is switched off. This is what would happen with the saved settings.') ?>
+    </p>
+<?php endif ?>
+
+<?php if ($rows === []) : ?>
+    <p><?= I18N::translate('There are no members, editors or moderators.') ?></p>
+<?php else : ?>
+    <div class="row mb-3">
+        <label class="col-sm-3 col-form-label" for="tree-filter"><?= I18N::translate('Show users of') ?></label>
+        <div class="col-sm-6">
+            <select class="form-select" id="tree-filter" autocomplete="off">
+                <option value=""><?= I18N::translate('All family trees') ?></option>
+                <?php foreach ($trees as $tree) : ?>
+                    <option value="<?= $tree->id() ?>"><?= e($tree->title()) ?></option>
+                <?php endforeach ?>
+            </select>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-sm" id="restrict-paths-users">
+            <thead>
+                <tr>
+                    <th><?= I18N::translate('User') ?></th>
+                    <th><?= I18N::translate('Family tree') ?></th>
+                    <th><?= I18N::translate('Role') ?></th>
+                    <th><?= I18N::translate('Last active') ?></th>
+                    <th><?= I18N::translate('Current setting') ?></th>
+                    <th><?= I18N::translate('Status') ?></th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($rows as $row) : ?>
+                    <tr class="<?= $classes[$row['status']] ?? '' ?>" data-tree="<?= $row['tree']->id() ?>">
+                        <td>
+                            <a href="<?= e(route(UserEditPage::class, ['user_id' => $row['user']->id()])) ?>">
+                                <bdi><?= e($row['user']->realName()) ?></bdi>
+                            </a>
+                        </td>
+                        <td><?= e($row['tree']->title()) ?></td>
+                        <td><?= $roles[$row['role']] ?></td>
+                        <td><?= view('components/datetime', ['timestamp' => Registry::timestampFactory()->make($row['last_active'])]) ?></td>
+                        <td><?= $row['path_length'] === 0 ? I18N::translate('No restriction') : I18N::number($row['path_length']) ?></td>
+                        <td><?= $statuses[$row['status']] ?></td>
+                    </tr>
+                <?php endforeach ?>
+            </tbody>
+        </table>
+    </div>
+<?php endif ?>
+
+<?php View::push('javascript') ?>
+<script>
+    document.getElementById('tree-filter')?.addEventListener('change', function () {
+        document.querySelectorAll('#restrict-paths-users tbody tr').forEach((row) => {
+            row.hidden = this.value !== '' && row.dataset.tree !== this.value;
+        });
+    });
+</script>
+<?php View::endpush() ?>
