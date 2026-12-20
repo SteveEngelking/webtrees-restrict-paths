@@ -22,9 +22,14 @@ step-children, but not their first cousins.
 
 ## Installation
 
-1. Download the code (**Code → Download ZIP**) and unzip it.
-2. Rename the folder to `restrict_paths` and upload it into the `modules_v4` folder of webtrees.
-   The folder name matters: webtrees stores the module’s settings under it.
+1. Download `restrict_paths-x.y.z.zip` from the
+   [latest release](https://github.com/SteveEngelking/webtrees-restrict-paths/releases/latest)
+   and unzip it.
+2. Upload the `restrict_paths` folder into the `modules_v4` folder of webtrees.
+   To update, replace the folder; your settings are kept.
+
+   If you use **Code → Download ZIP** instead, rename the folder to `restrict_paths` before
+   uploading. The folder name matters: webtrees stores the module’s settings under it.
 3. In the control panel, go to **Modules** and open the settings for **Restrict paths**.
 4. Set the months, the relationship steps and the family trees, and save with
    **“Restrict inactive users automatically”** switched off. The table shows what would happen.
